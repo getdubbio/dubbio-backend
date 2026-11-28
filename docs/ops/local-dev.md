@@ -14,12 +14,11 @@ marked one-shot run a single job, exit, and let the others start.
 | `storage`      | `rustfs/rustfs:1.0.7`   | S3-compatible stand-in for Cloudflare R2 ([ADR 0001](../adr/0001-local-s3-rustfs.md)) |
 | `storage-init` | `amazon/aws-cli:2.42.4` | One-shot: creates the bucket and applies CORS                                         |
 | `migrate`      | `dubbio-api:dev`        | One-shot: `pnpm db:migrate` (already-applied migrations are skipped)                  |
-| `seed`         | `postgres:18`           | One-shot: loads `src/database/seed.sql` (idempotent)                                  |
 | `api`          | `dubbio-api:dev`        | NestJS API, runs from source (`pnpm dev`)                                             |
 | `worker`       | `dubbio-api:dev`        | Queue worker, same image (`pnpm dev:worker`)                                          |
 
 Start order: `db`, `redis` and `storage` become healthy, then `storage-init` and
-`migrate` run, then `seed`, `api` and `worker` start. If `migrate` fails, `api`
+`migrate` run, then `api` and `worker` start. If `migrate` fails, `api`
 and `worker` do not start. All ports are published on `127.0.0.1` only.
 
 ## Run it
@@ -33,8 +32,8 @@ docker compose up --build --watch
 `--watch` syncs edits in `src/` and `drizzle/` into the running containers. Stop
 with Ctrl+C, or `docker compose down`.
 
-Seed data: user `dev@dubbio.test` (sign in with email OTP; the code is in
-`docker compose logs api`), owner of `Dev Studio`.
+The database starts empty. Sign in with email OTP using any email (the code is
+in `docker compose logs api`).
 
 After pulling new migrations, run the same command again. To apply a migration
 while the stack keeps running: `docker compose exec api pnpm db:migrate`.
@@ -43,7 +42,7 @@ while the stack keeps running: `docker compose exec api pnpm db:migrate`.
 
 ```bash
 docker compose down -v            # deletes database, Redis and storage data
-docker compose up --build --watch # starts from empty, migrates and seeds
+docker compose up --build --watch # starts from empty and migrates
 ```
 
 `.env` is kept.

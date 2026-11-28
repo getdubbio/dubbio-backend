@@ -109,24 +109,6 @@ services:
         condition: service_healthy
     restart: "no"
 
-  # One-shot: loads local development data (src/database/seed.sql), then exits.
-  # Idempotent, so it is safe on every `up`.
-  seed:
-    image: postgres:18
-    entrypoint: [ "psql", "--quiet", "--no-psqlrc", "-v", "ON_ERROR_STOP=1", "-f", "/seed.sql" ]
-    environment:
-      PGHOST: db
-      PGUSER: ${POSTGRES_USER:-dubbio}
-      PGPASSWORD: ${POSTGRES_PASSWORD:-dubbio}
-      PGDATABASE: ${POSTGRES_DB:-dubbio}
-    volumes:
-      # `z` lets SELinux hosts read the file; ignored elsewhere.
-      - ./src/database/seed.sql:/seed.sql:ro,z
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
-    restart: "no"
-
   redis:
     image: redis:7.4
     command: [ "redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction" ]

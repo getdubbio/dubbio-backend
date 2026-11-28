@@ -121,8 +121,9 @@ session for server-side code.
 - Google sign-in is enabled through the Google OAuth provider. It requires
   `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, and Google Console must use
   `${BETTER_AUTH_URL}/api/auth/callback/google` as the redirect URI. Both
-  variables are required at startup, so local development needs a Google OAuth
-  client even if you only test OTP.
+  variables must be set and well-formed at startup. The placeholders in
+  `.env.example` satisfy this, so the app starts and email OTP works without a
+  Google client. A real OAuth client is needed only to test Google sign-in.
 - The `openAPI()` plugin is enabled: `/api/auth/reference` serves the Scalar
   reference UI and `/api/auth/open-api/generate-schema` returns the OpenAPI 3.1
   schema. Both are public like the rest of `/api/auth/*`.
@@ -168,7 +169,6 @@ src/
   config/env.ts           Zod-validated environment
   database/
     db.ts                 Shared Drizzle client
-    seed.sql              Local development seed data (Compose `seed` service)
     schema/               Drizzle table definitions and enums (including auth)
     relations.ts          Relational query definitions
   infrastructure/
@@ -199,8 +199,8 @@ docker compose up --build --watch
 ```
 
 This starts PostgreSQL, Redis, RustFS (local S3), the API and the worker. Before
-the API starts, one-shot services create the storage bucket, apply migrations
-and load seed data. `--watch` syncs edits in `src/` into the containers and Nest
+the API starts, one-shot services create the storage bucket and apply
+migrations. `--watch` syncs edits in `src/` into the containers and Nest
 recompiles in about two seconds. Stop with Ctrl+C or `docker compose down`.
 
 | What            | Where                                                |
@@ -210,10 +210,9 @@ recompiles in about two seconds. Stop with Ctrl+C or `docker compose down`.
 | Storage console | `http://localhost:9001` (`dubbio` / `dubbio-secret`) |
 | Storage S3 API  | `http://localhost:9000`, bucket `dubbio-dev`         |
 | PostgreSQL      | `localhost:5432` (`dubbio` / `dubbio`)               |
-| Seed user       | `dev@dubbio.test`, owner of `Dev Studio` (email OTP) |
 
-Sign in as the seed user with email OTP: in development the code is printed in
-`docker compose logs api`. Google sign-in needs a real OAuth client in `.env`
+The database starts empty. Sign in with email OTP using any email: in
+development the code is printed in `docker compose logs api`. Google sign-in needs a real OAuth client in `.env`
 (see [Configuration](#configuration)); the placeholders let the app start.
 Check the queue worker with `curl -X POST localhost:3000/dev/ping` (the job
 shows up in `docker compose logs -f worker`).
@@ -230,7 +229,7 @@ Day to day:
   `DATABASE_URL` with `POSTGRES_PORT`, `REDIS_URL` with `REDIS_PORT`, and
   `BETTER_AUTH_URL` with `PORT` (auth cookies and callbacks use it).
 
-Reset everything to an empty, migrated and seeded state:
+Reset everything to an empty, migrated state:
 
 ```bash
 docker compose down -v            # deletes database, Redis and storage data
@@ -375,7 +374,6 @@ orchestration is not defined yet.
 | Multi-stage Dockerfile                          | Implemented                                                               |
 | Local Compose (db, redis, storage, api, worker) | Implemented; one command (`docker compose up --build --watch`)            |
 | Local S3 (RustFS) with bucket and CORS          | Implemented (ADR 0001)                                                    |
-| Seed data                                       | Dev user, studio, owner membership                                        |
 | BullMQ queues and worker process                | Implemented; test job only                                                |
 | Mock vendor providers                           | Implemented                                                               |
 | SQL migrations                                  | Initial baseline committed                                                |
