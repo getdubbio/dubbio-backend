@@ -188,8 +188,10 @@ pnpm-workspace.yaml       pnpm settings, including dependency build approvals
 ## Getting started
 
 Requirements: Docker with Compose v2. That is all you need to run the stack.
-Node.js 26 and pnpm 12 (`corepack enable`) on the host are optional; they are
-used for editor tooling (types, lint, format) and for generating migrations.
+Node.js 26 and pnpm 12.21.0 on the host are optional; they are used for editor
+tooling (types, lint, format) and for generating migrations. Node.js 25+ no
+longer bundles Corepack, so install pnpm directly with
+`npm install --global pnpm@12.21.0`.
 
 ```bash
 cp .env.example .env              # first time only
@@ -224,8 +226,9 @@ Day to day:
 - After pulling, run the same `docker compose up --build --watch`: new
   migrations are applied on start.
 - If a port is already in use, change `POSTGRES_PORT`, `REDIS_PORT`, `S3_PORT`,
-  `S3_CONSOLE_PORT` or `PORT` in `.env` (and `DATABASE_URL` with
-  `POSTGRES_PORT`).
+  `S3_CONSOLE_PORT` or `PORT` in `.env`. Keep the matching URLs in step:
+  `DATABASE_URL` with `POSTGRES_PORT`, `REDIS_URL` with `REDIS_PORT`, and
+  `BETTER_AUTH_URL` with `PORT` (auth cookies and callbacks use it).
 
 Reset everything to an empty, migrated and seeded state:
 

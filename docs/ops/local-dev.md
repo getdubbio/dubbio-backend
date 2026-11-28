@@ -62,14 +62,14 @@ docker compose up --build --watch # starts from empty, migrates and seeds
 
 ## Troubleshooting
 
-| Symptom                                               | Fix                                                                                                                                                      |
-| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `env file .env not found`                             | Run `cp .env.example .env`.                                                                                                                              |
-| `failed to bind host port ... address already in use` | Another process owns the port (often a host PostgreSQL on 5432). Change the `*_PORT` variable in `.env`; for `POSTGRES_PORT` also update `DATABASE_URL`. |
-| A service exits with a Zod error                      | `.env` is missing a key or has an invalid value. Compare it with `.env.example` and add what is missing.                                                 |
-| `ERR_PNPM_IGNORED_BUILDS` during the image build      | A dependency with a build script is not listed under `allowBuilds` in `pnpm-workspace.yaml`. Add it (`true` or `false`) and rebuild.                     |
-| `migrate` fails with "relation already exists"        | The volume has tables created with `drizzle-kit push`, without migration history. Reset (see above).                                                     |
-| Something failed and you want to know why             | `docker compose ps -a` shows which service exited; `docker compose logs <service>` shows why.                                                            |
+| Symptom                                               | Fix                                                                                                                                                                                                                           |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `env file .env not found`                             | Run `cp .env.example .env`.                                                                                                                                                                                                   |
+| `failed to bind host port ... address already in use` | Another process owns the port (often a host PostgreSQL on 5432). Change the `*_PORT` variable in `.env` and the matching URL: `DATABASE_URL` for `POSTGRES_PORT`, `REDIS_URL` for `REDIS_PORT`, `BETTER_AUTH_URL` for `PORT`. |
+| A service exits with a Zod error                      | `.env` is missing a key or has an invalid value. Compare it with `.env.example` and add what is missing.                                                                                                                      |
+| `ERR_PNPM_IGNORED_BUILDS` during the image build      | A dependency with a build script is not listed under `allowBuilds` in `pnpm-workspace.yaml`. Add it (`true` or `false`) and rebuild.                                                                                          |
+| `migrate` fails with "relation already exists"        | The volume has tables created with `drizzle-kit push`, without migration history. Reset (see above).                                                                                                                          |
+| Something failed and you want to know why             | `docker compose ps -a` shows which service exited; `docker compose logs <service>` shows why.                                                                                                                                 |
 
 ## Roll back
 
