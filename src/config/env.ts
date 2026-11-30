@@ -16,6 +16,12 @@ const envSchema = z.object({
   BETTER_AUTH_URL: z.url(),
   GOOGLE_CLIENT_ID: z.string().trim().endsWith(".apps.googleusercontent.com"),
   GOOGLE_CLIENT_SECRET: z.string().trim().min(24),
+  S3_ENDPOINT: z.url(),
+  S3_PUBLIC_ENDPOINT: z.url().optional(),
+  S3_REGION: z.string().trim().min(1).default("auto"),
+  S3_BUCKET: z.string().trim().min(3),
+  S3_ACCESS_KEY_ID: z.string().trim().min(1),
+  S3_SECRET_ACCESS_KEY: z.string().trim().min(1),
 });
 
 export type Env = z.infer<typeof envSchema>;

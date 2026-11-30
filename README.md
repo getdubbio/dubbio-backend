@@ -121,8 +121,9 @@ session for server-side code.
 - Google sign-in is enabled through the Google OAuth provider. It requires
   `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, and Google Console must use
   `${BETTER_AUTH_URL}/api/auth/callback/google` as the redirect URI. Both
-  variables are required at startup, so local development needs a Google OAuth
-  client even if you only test OTP.
+  variables must be set and well-formed at startup. The placeholders in
+  `.env.example` satisfy this, so the app starts and email OTP works without a
+  Google client. A real OAuth client is needed only to test Google sign-in.
 - The `openAPI()` plugin is enabled: `/api/auth/reference` serves the Scalar
   reference UI and `/api/auth/open-api/generate-schema` returns the OpenAPI 3.1
   schema. Both are public like the rest of `/api/auth/*`.
@@ -149,13 +150,13 @@ session for server-side code.
 | Framework       | NestJS 12 with `@nestjs/drizzle`                |
 | Database        | PostgreSQL 18, Drizzle ORM 1.0 RC, drizzle-kit  |
 | Validation      | Zod 4                                           |
-| Package manager | pnpm 12.21 on the host (see note below)          |
+| Package manager | pnpm 12.21 (host and Docker image)              |
 | Tooling         | oxlint (type-aware), Prettier                   |
 | Delivery        | Multi-stage Docker image; Compose for local dev |
 
-> **Version pin mismatch:** `package.json` and `pnpm-lock.yaml` target pnpm
-> 12.21.0, but the `pnpm` stage in `Dockerfile` currently installs pnpm 10.33.0.
-> Align them before relying on pnpm 12-specific behavior.
+> Keep `ENV PNPM_VERSION` in the `Dockerfile` equal to `packageManager` in
+> `package.json`. The image copies `pnpm-workspace.yaml`, so `allowBuilds`
+> decisions apply inside Docker too.
 
 ## Repository layout
 
@@ -179,88 +180,69 @@ src/
 drizzle/                  Generated SQL migrations (initial baseline committed)
 drizzle.config.ts         Drizzle Kit configuration
 dubbio.dbml               DBML design reference
-docker-compose.yml        Local stack (PostgreSQL, Redis, API, worker)
+docker-compose.yml        Local stack (PostgreSQL, Redis, RustFS, API, worker)
 Dockerfile                Development, build, and runtime stages
 pnpm-workspace.yaml       pnpm settings, including dependency build approvals
 ```
 
 ## Getting started
 
-Requirements:
-
-- Node.js 26 and pnpm 12 (`corepack enable`).
-- Docker with Compose.
-- The `node:26-trixie`, `postgres:18`, and `redis:7.4` images available locally,
-  or network access to pull them.
-
-Everything runs in Docker: PostgreSQL, Redis, the API, and the worker, so
-everyone develops against the same Node version. Node and pnpm on the host are
-used only for editor tooling (types, lint, format) and migrations.
-
-The initial baseline migration is committed in
-`drizzle/20261124111522_smooth_vargas/`. If your local database volume already
-contains tables created with `drizzle-kit push`, reset it first with
-`docker compose down -v` (this deletes local data) before running
-`pnpm db:migrate`.
+Requirements: Docker with Compose v2. That is all you need to run the stack.
+Node.js 26 and pnpm 12.21.0 on the host are optional; they are used for editor
+tooling (types, lint, format) and for generating migrations. Node.js 25+ no
+longer bundles Corepack, so install pnpm directly with
+`npm install --global pnpm@12.21.0`.
 
 ```bash
-cp .env.example .env
-# replace DATABASE_URL with postgresql://dubbio:dubbio@localhost:5432/dubbio
-# replace BETTER_AUTH_SECRET with a unique value from `openssl rand -base64 32`
-# set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET for your Google OAuth client
-pnpm install                  # once; editor types, lint, migrations
-docker compose up --watch     # terminal 1: PostgreSQL, Redis, API, worker
-pnpm db:migrate               # terminal 2, once PostgreSQL is up
+cp .env.example .env              # first time only
+docker compose up --build --watch
 ```
 
-The API is on `http://localhost:${PORT}` (3000 by default). Check the queue
-worker with `curl -X POST localhost:${PORT:-3000}/dev/ping` (the job shows up in
-`docker compose logs -f worker`). Better Auth is mounted at `/api/auth/*`;
-`GET /api/auth/ok` is a health check and `/api/auth/reference` is the
-interactive OpenAPI reference. Business routes are not implemented yet. If the
-port is already taken, set `PORT` in `.env`.
+This starts PostgreSQL, Redis, RustFS (local S3), the API and the worker. Before
+the API starts, one-shot services create the storage bucket and apply
+migrations. `--watch` syncs edits in `src/` into the containers and Nest
+recompiles in about two seconds. Stop with Ctrl+C or `docker compose down`.
 
-Compose currently passes only `DATABASE_URL`, `REDIS_URL`, `PORT`, and
-`PROVIDERS_MODE` to the `api` and `worker` containers; `.env` is not copied into
-the image. The app validates the Better Auth and Google variables at startup, so
-those containers will exit until the values are supplied. Until Compose is
-updated (for example with `env_file: .env` on both services), use an override
-file:
+| What            | Where                                                |
+| --------------- | ---------------------------------------------------- |
+| API             | `http://localhost:3000`                              |
+| Auth reference  | `http://localhost:3000/api/auth/reference`           |
+| Storage console | `http://localhost:9001` (`dubbio` / `dubbio-secret`) |
+| Storage S3 API  | `http://localhost:9000`, bucket `dubbio-dev`         |
+| PostgreSQL      | `localhost:5432` (`dubbio` / `dubbio`)               |
 
-```yaml
-# docker-compose.auth.yml
-services:
-  api:
-    env_file: .env
-  worker:
-    env_file: .env
-```
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.auth.yml up --watch
-```
-
-Compose's explicit `environment` entries still override the `localhost` URLs
-from `.env` inside the containers.
+The database starts empty. Sign in with email OTP using any email: in
+development the code is printed in `docker compose logs api`. Google sign-in needs a real OAuth client in `.env`
+(see [Configuration](#configuration)); the placeholders let the app start.
+Check the queue worker with `curl -X POST localhost:3000/dev/ping` (the job
+shows up in `docker compose logs -f worker`).
 
 Day to day:
 
-- Edit files in `src/` on the host. They are synced into the containers and
-  Nest recompiles in about two seconds. Do not run `pnpm dev` or
-  `pnpm dev:worker` yourself; the containers run them.
+- Do not run `pnpm dev` or `pnpm dev:worker` yourself; the containers run them.
 - Add a dependency with `pnpm add <package>` on the host. Compose watch rebuilds
-  the image when `package.json` or the lockfile change.
-- After pulling new migrations, run `pnpm db:migrate`. Keep committed
-  migrations append-only so every environment ends up with the same schema.
+  the image when `package.json`, the lockfile or `pnpm-workspace.yaml` change.
+- After pulling, run the same `docker compose up --build --watch`: new
+  migrations are applied on start.
+- If a port is already in use, change `POSTGRES_PORT`, `REDIS_PORT`, `S3_PORT`,
+  `S3_CONSOLE_PORT` or `PORT` in `.env`. Keep the matching URLs in step:
+  `DATABASE_URL` with `POSTGRES_PORT`, `REDIS_URL` with `REDIS_PORT`, and
+  `BETTER_AUTH_URL` with `PORT` (auth cookies and callbacks use it).
 
-Stop the stack or reset its data:
+Reset everything to an empty, migrated state:
 
 ```bash
-docker compose down
-docker compose down -v   # also deletes the database and Redis volumes
+docker compose down -v            # deletes database, Redis and storage data
+docker compose up --build --watch
 ```
 
+More detail, including troubleshooting, is in
+[`docs/ops/local-dev.md`](docs/ops/local-dev.md).
+
 ## Commands
+
+Run these inside the `api` container (`docker compose exec api pnpm <script>`),
+or on the host with Node 26:
 
 | Script                           | Purpose                              |
 | -------------------------------- | ------------------------------------ |
@@ -272,10 +254,13 @@ docker compose down -v   # also deletes the database and Redis volumes
 | `pnpm typecheck`                 | Type-check the project               |
 | `pnpm lint`                      | Lint the source                      |
 | `pnpm format`                    | Format the source and Markdown files |
-| `pnpm db:generate --name=<name>` | Generate a migration                 |
+| `pnpm db:generate --name=<name>` | Generate a migration (host only)     |
 | `pnpm db:migrate`                | Apply pending migrations             |
 | `pnpm db:check`                  | Check migration snapshots            |
 | `pnpm db:studio`                 | Start the Drizzle Studio UI          |
+
+`pnpm db:generate` must run on the host: files it writes inside a container stay
+in the container.
 
 `pnpm dev` and `pnpm dev:worker` are what the `api` and `worker` containers run.
 Running them on the host as well competes with the containers for the same
@@ -283,49 +268,51 @@ queues and ports; stop the matching container first (`docker compose stop worker
 
 ## Configuration
 
-`.env.example` is a template, not a working configuration: `DATABASE_URL` is a
-placeholder that fails Zod validation until you replace it (for host commands
-use `postgresql://dubbio:dubbio@localhost:5432/dubbio`), and the auth values are
-validation-shaped placeholders that must be replaced with real credentials.
-Docker Compose reads `POSTGRES_*`, `*_PORT`, and `PROVIDERS_MODE` for
-interpolation while giving the `api` and `worker` containers their own
-`DATABASE_URL` and `REDIS_URL` pointing at the `db` and `redis` services; it does
-**not** pass the auth variables (see [Getting started](#getting-started)).
-`DATABASE_URL` and `REDIS_URL` in `.env` point at `localhost` and are used by
-commands run on the host, such as `pnpm db:migrate`. Keep `DATABASE_URL`
-consistent with the `POSTGRES_*` values.
+`.env.example` holds working local defaults; copy it to `.env`. Docker Compose reads `.env` for interpolation and passes it to the `api`
+and `worker` containers (`env_file`). Inside those containers Compose overrides
+`DATABASE_URL`, `REDIS_URL`, `S3_ENDPOINT` and `S3_PUBLIC_ENDPOINT` with
+service-name URLs, so the `localhost` values in `.env` are only used by commands
+run on the host. Keep `DATABASE_URL` consistent with the `POSTGRES_*` values.
 
-| Variable                                              | Default  | Purpose                                                     |
-| ----------------------------------------------------- | -------- | ----------------------------------------------------------- |
-| `DATABASE_URL`                                        | —        | PostgreSQL connection string used by the application        |
-| `REDIS_URL`                                           | —        | Redis connection string used by the queue                   |
-| `PORT`                                                | `3000`   | Port the API listens on and the host port Compose publishes |
-| `PROVIDERS_MODE`                                      | `mock`   | Vendor provider implementation (`mock` only)                |
-| `NODE_ENV`                                            | —        | `development` or `production`                               |
-| `BETTER_AUTH_SECRET`                                  | —        | Base64 secret; use 32 bytes (decoded length not checked)     |
-| `BETTER_AUTH_URL`                                     | —        | Public base URL used for cookies and callbacks              |
-| `GOOGLE_CLIENT_ID`                                    | —        | Google OAuth client ID (`*.apps.googleusercontent.com`)     |
-| `GOOGLE_CLIENT_SECRET`                                | —        | Google OAuth client secret                                  |
-| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | `dubbio` | Development database credentials (Compose interpolation)    |
-| `POSTGRES_PORT`                                       | `5432`   | Host port for the development database                      |
+App variables, validated with Zod at startup (the app exits if one is missing or
+invalid):
 
-The application validates `DATABASE_URL`, `REDIS_URL`, `NODE_ENV`,
-`BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `GOOGLE_CLIENT_ID`, and
-`GOOGLE_CLIENT_SECRET` with Zod at startup, and exits if any are missing or
-invalid. `PORT` and `PROVIDERS_MODE` have defaults. In Compose, `PORT` is the
-published host port; the API listens on `3000` inside the container.
+| Variable               | Default | Purpose                                                     |
+| ---------------------- | ------- | ----------------------------------------------------------- |
+| `DATABASE_URL`         | —       | PostgreSQL connection string                                |
+| `REDIS_URL`            | —       | Redis connection string used by the queue                   |
+| `PORT`                 | `3000`  | Port the API listens on and the host port Compose publishes |
+| `PROVIDERS_MODE`       | `mock`  | Vendor provider implementation (`mock` only)                |
+| `NODE_ENV`             | —       | `development` or `production`                               |
+| `BETTER_AUTH_SECRET`   | —       | Base64 secret; use 32 bytes (decoded length not checked)    |
+| `BETTER_AUTH_URL`      | —       | Public base URL used for cookies and callbacks              |
+| `GOOGLE_CLIENT_ID`     | —       | Google OAuth client ID (`*.apps.googleusercontent.com`)     |
+| `GOOGLE_CLIENT_SECRET` | —       | Google OAuth client secret                                  |
+| `S3_ENDPOINT`          | —       | S3 API endpoint: RustFS locally, R2 in staging/production   |
+| `S3_PUBLIC_ENDPOINT`   | —       | Optional host for browser-facing presigned URLs             |
+| `S3_REGION`            | `auto`  | Signing region (`auto` for R2)                              |
+| `S3_BUCKET`            | —       | Bucket for all objects                                      |
+| `S3_ACCESS_KEY_ID`     | —       | Storage access key                                          |
+| `S3_SECRET_ACCESS_KEY` | —       | Storage secret key                                          |
+
+Compose-only variables (not read by the app):
+
+| Variable                                              | Default                  | Purpose                                 |
+| ----------------------------------------------------- | ------------------------ | --------------------------------------- |
+| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | `dubbio`                 | Development database credentials        |
+| `POSTGRES_PORT` / `REDIS_PORT`                        | `5432` / `6379`          | Host ports for PostgreSQL and Redis     |
+| `S3_PORT` / `S3_CONSOLE_PORT`                         | `9000` / `9001`          | Host ports for the RustFS API / console |
+| `S3_CORS_ORIGINS`                                     | `localhost:3000`, `5173` | Browser origins allowed to upload       |
 
 `BETTER_AUTH_URL` should be `http://localhost:3000` in development and the public
 HTTPS origin in production. Generate the secret with `openssl rand -base64 32`
-and use a different value for each environment; the sample in `.env.example` is
-a placeholder, not a production secret. For local runs outside Docker, the
-application also loads a `.env` file when one is present.
+and use a different value for each environment. For local runs outside Docker, the application also loads a
+`.env` file when one is present.
 
-Create a Google OAuth 2.0 client and register
-`${BETTER_AUTH_URL}/api/auth/callback/google` as an authorized redirect URI.
-Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` to that client's credentials;
-the provider is always registered, so both variables are required even when you
-only use email OTP.
+The Google placeholders in `.env.example` pass validation, so the app starts and
+email OTP works without a Google client. To test Google sign-in, create a Google
+OAuth 2.0 client, register `${BETTER_AUTH_URL}/api/auth/callback/google` as an
+authorized redirect URI, and set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
 
 ## Database workflow
 
@@ -344,9 +331,10 @@ only use email OTP.
 Use `pnpm db:generate --custom --name=<name>` for SQL that Drizzle Kit cannot
 express, such as extensions, deferrable constraints, or partial indexes.
 
-Migrations are never run by the app or its image. Run `pnpm db:migrate` from the
-host (or CI) against the target database: after pulling new migrations in
-development, and before deploying in production.
+Migrations are never run by the app itself. Locally, the one-shot `migrate`
+service applies them on every `docker compose up` (already-applied migrations
+are skipped), and `api`/`worker` start only after it succeeds. Generate
+migrations on the host. In production, apply them from CI before deploying.
 
 ## Production
 
@@ -370,29 +358,30 @@ orchestration is not defined yet.
 
 ## Current status
 
-| Area                                   | State                                                |
-| -------------------------------------- | ---------------------------------------------------- |
-| NestJS bootstrap and shutdown          | Implemented                                          |
-| Zod environment validation             | Implemented                                          |
-| Drizzle schema, enums, relations       | Implemented                                          |
-| Better Auth schema and domain FKs      | Implemented                                          |
-| Better Auth email OTP sign-in          | Implemented with development-only OTP delivery       |
-| Better Auth Google sign-in             | Implemented via the Google OAuth provider            |
-| Better Auth OpenAPI reference          | Implemented at `/api/auth/reference`                 |
-| Auth guard and protected routes        | Not implemented                                      |
-| CORS and trusted origins               | Not configured                                       |
-| Compose auth environment wiring        | Not configured; auth variables not passed to containers |
-| pnpm version alignment                 | Host 12.21.0; Dockerfile pins 10.33.0                |
-| Multi-stage Dockerfile                 | Implemented                                          |
-| Local Compose (db, redis, api, worker) | Implemented                                          |
-| BullMQ queues and worker process       | Implemented; test job only                           |
-| Mock vendor providers                  | Implemented                                          |
-| SQL migrations                         | Initial baseline committed                           |
-| HTTP API modules                       | `/api/auth/*` and temporary `/dev/ping`; business modules not implemented |
-| R2 upload endpoints                    | Not implemented                                      |
-| Pipeline orchestration                 | Not implemented                                      |
-| Real vendor adapters                   | Not implemented                                      |
-| Automated tests                        | None yet                                             |
+| Area                                            | State                                                                     |
+| ----------------------------------------------- | ------------------------------------------------------------------------- |
+| NestJS bootstrap and shutdown                   | Implemented                                                               |
+| Zod environment validation                      | Implemented                                                               |
+| Drizzle schema, enums, relations                | Implemented                                                               |
+| Better Auth schema and domain FKs               | Implemented                                                               |
+| Better Auth email OTP sign-in                   | Implemented with development-only OTP delivery                            |
+| Better Auth Google sign-in                      | Implemented via the Google OAuth provider                                 |
+| Better Auth OpenAPI reference                   | Implemented at `/api/auth/reference`                                      |
+| Auth guard and protected routes                 | Not implemented                                                           |
+| CORS and trusted origins                        | Not configured                                                            |
+| Compose auth environment wiring                 | `.env` passed to `api`/`worker` via `env_file`                            |
+| pnpm version alignment                          | 12.21.0 in `package.json` and the Dockerfile                              |
+| Multi-stage Dockerfile                          | Implemented                                                               |
+| Local Compose (db, redis, storage, api, worker) | Implemented; one command (`docker compose up --build --watch`)            |
+| Local S3 (RustFS) with bucket and CORS          | Implemented (ADR 0001)                                                    |
+| BullMQ queues and worker process                | Implemented; test job only                                                |
+| Mock vendor providers                           | Implemented                                                               |
+| SQL migrations                                  | Initial baseline committed                                                |
+| HTTP API modules                                | `/api/auth/*` and temporary `/dev/ping`; business modules not implemented |
+| R2 upload endpoints                             | Not implemented                                                           |
+| Pipeline orchestration                          | Not implemented                                                           |
+| Real vendor adapters                            | Not implemented                                                           |
+| Automated tests                                 | None yet                                                                  |
 
 ## Documentation
 
@@ -405,6 +394,7 @@ orchestration is not defined yet.
 | [`docs/glossary.md`](docs/glossary.md)                                 | Project terms                                     |
 | [`docs/diagrams/`](docs/diagrams/)                                     | Diagrams (`.excalidraw.svg`, editable in VS Code) |
 | [`docs/adr/`](docs/adr/)                                               | Decisions; start from `0000-template.md`          |
+| [`docs/ops/local-dev.md`](docs/ops/local-dev.md)                       | Local stack: run, reset, troubleshoot             |
 | [`docs/module-readme-template.md`](docs/module-readme-template.md)     | Template for `src/modules/<name>/README.md`       |
 | [`.github/pull_request_template.md`](.github/pull_request_template.md) | PR description sections                           |
 
@@ -425,8 +415,8 @@ orchestration is not defined yet.
 - pnpm gates dependency build scripts through `strictDepBuilds`/`allowBuilds`.
   Record each decision in `pnpm-workspace.yaml` under `allowBuilds`;
   `msgpackr-extract` is denied because it is an optional native accelerator and
-  `msgpackr` falls back to JavaScript. The Docker image currently installs pnpm
-  10.33.0 (see [Tech stack](#tech-stack)).
+  `msgpackr` falls back to JavaScript. The Docker image copies
+  `pnpm-workspace.yaml`, so the same decisions apply there.
 - Run `pnpm format`, `pnpm lint`, and `pnpm typecheck` before committing.
 - Treat migrations as append-only once applied.
 
