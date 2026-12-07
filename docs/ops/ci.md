@@ -74,22 +74,29 @@ If `pnpm db:generate --name=drift` writes a folder under `drizzle/`, that
 folder is the migration you forgot. Delete it and generate it again with a
 real name.
 
-To apply every migration to an empty database without touching your data, use
-a scratch database in the running `db` service, then drop it:
+To apply every migration to an empty database, run this from the repository
+root. Your stack can be running or stopped, but `.env` must exist.
 
 ```bash
-docker compose exec db sh -c 'createdb -U "$POSTGRES_USER" ci_scratch' && {
-  docker compose exec api sh -c \
-    'DATABASE_URL="${DATABASE_URL%/*}/ci_scratch" pnpm db:migrate'
-  docker compose exec db sh -c 'dropdb -U "$POSTGRES_USER" ci_scratch'
-}
+(
+  export POSTGRES_PORT=0
+  docker compose -p dubbio-scratch down -v || exit
+  docker compose -p dubbio-scratch run --rm --build migrate
+  rc=$?
+  docker compose -p dubbio-scratch down -v
+  exit "$rc"
+)
 ```
 
-If `createdb` says the database already exists, nothing else runs. An earlier
-run was interrupted: drop `ci_scratch` with the last command and start again.
+`-p dubbio-scratch` makes a separate Compose project with its own database
+volume, so your data is not touched and `down -v` deletes only scratch volumes.
+Never run these `down -v` lines without `-p`. The first one clears anything an
+interrupted run left behind. `POSTGRES_PORT=0` gives the scratch database a free
+port, so it does not collide with your stack.
 
-A migration with invalid SQL fails at `pnpm db:migrate`. Run this before any
-`docker compose up` that would apply the new migration to your own database.
+The block fails if a migration fails. Run it before any `docker compose up`,
+including the `stack` command above, that would apply a new migration to your
+own database.
 
 ## When a job fails
 
