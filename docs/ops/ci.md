@@ -45,21 +45,41 @@ With the local stack running:
 | Job          | Command                                                                              |
 | ------------ | ------------------------------------------------------------------------------------ |
 | `lint`       | `docker compose exec api pnpm lint`                                                  |
-|              | `docker compose exec api pnpm format:check` (use `pnpm format` to fix)               |
+|              | `docker compose exec api pnpm format:check`                                          |
 | `typecheck`  | `docker compose exec api pnpm typecheck`                                             |
 | `test`       | `docker compose exec api pnpm run --if-present test`                                 |
 | `build`      | `docker compose exec api pnpm build`                                                 |
 | `migrations` | `docker compose exec api pnpm db:check`                                              |
 |              | `pnpm db:generate --name=drift` on the host; it must print "No schema changes"       |
+|              | Apply to an empty database: see below                                                |
 | `image`      | `docker build --target runtime -t dubbio-api:ci .`                                   |
 | `stack`      | `docker compose up --build --wait`, then `curl -f http://localhost:3000/api/auth/ok` |
 
 Inside the container `format:check` covers `src/` and `drizzle.config.ts`.
 `README.md` is not in the image; CI checks it too.
 
+To fix formatting, run `pnpm format` on the host. Inside the container the
+fixed files stay in the container and cannot be committed.
+
+The container gets your edits to `src/` and `drizzle/` at once. It does not get
+an edit to `drizzle.config.ts`: after changing that file, run
+`docker compose up -d --build` before these checks, or they use the old file.
+
 If `pnpm db:generate --name=drift` writes a folder under `drizzle/`, that
 folder is the migration you forgot. Delete it and generate it again with a
 real name.
+
+To apply every migration to an empty database without touching your data, use
+a scratch database in the running `db` service, then drop it:
+
+```bash
+docker compose exec db sh -c 'createdb -U "$POSTGRES_USER" ci_scratch'
+docker compose exec api sh -c \
+  'DATABASE_URL="${DATABASE_URL%/*}/ci_scratch" pnpm db:migrate'
+docker compose exec db sh -c 'dropdb -U "$POSTGRES_USER" ci_scratch'
+```
+
+A migration with invalid SQL fails at the second command.
 
 ## When a job fails
 
@@ -81,6 +101,8 @@ expanded.
   required with no ruleset change.
 - **Add a required environment variable:** add it to `.env.example` in the same
   pull request, or `migrations` and `stack` fail.
+- **Review changes to `.github/` with care:** a pull request runs its own
+  version of `ci.yml`, so a change there can weaken the checks behind `ok`.
 - **Update an action:** actions are pinned to a commit, with the version in a
   comment. Replace both the commit and the comment.
 - **Node or pnpm version:** Node is `NODE_VERSION` at the top of `ci.yml` (keep
@@ -97,7 +119,9 @@ expanded.
 - No force push, no deletion.
 - Repository admins can bypass these rules. Use it only for emergencies.
 
-A repository admin applies it once:
+A repository admin applies it once. Do it only after the `ok` check has passed
+on a pull request and on `main`: if GitHub never receives a passing `ok`, no
+pull request can merge.
 
 ```bash
 gh api --method POST repos/getdubbio/dubbio-backend/rulesets \
@@ -119,7 +143,10 @@ make GitHub match it.
 
 - **A broken job blocks every pull request:** an admin merges the fix with the
   bypass, or sets the ruleset to disabled (`"enforcement": "disabled"`, then
-  the `PUT` command above) until the fix is merged.
+  the `PUT` command above) until the fix is merged. Do not commit the disabled
+  state. After the fix is merged, run the `PUT` command again with the
+  committed file (`"enforcement": "active"`) and check the result with
+  `gh api repos/getdubbio/dubbio-backend/rulesets/<id> --jq .enforcement`.
 - **Remove CI:** first remove the `required_status_checks` rule from the
   ruleset (edit the file, then the `PUT` command above), then delete
   `.github/workflows/ci.yml`. In the other order no pull request can merge.
