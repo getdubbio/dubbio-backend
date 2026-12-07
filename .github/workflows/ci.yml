@@ -170,10 +170,18 @@ jobs:
           curl --fail --silent --show-error \
             --retry 20 --retry-delay 3 --retry-all-errors \
             http://localhost:3000/api/auth/ok
-      - name: Check the worker is running
+      # `--wait` only proves the worker container is running, so wait up to
+      # 60 seconds for its startup log line.
+      - name: Check the worker started
         run: |
-          docker compose ps --status running --services | grep --line-regexp worker
+          for attempt in $(seq 1 30); do
+            if docker compose logs worker | grep "Worker started" > /dev/null; then
+              break
+            fi
+            sleep 2
+          done
           docker compose logs worker | grep "Worker started"
+          docker compose ps --status running --services | grep --line-regexp worker
       - name: Show logs
         if: failure()
         run: |
