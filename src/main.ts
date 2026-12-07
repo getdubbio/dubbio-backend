@@ -20,3 +20,4 @@ bootstrap().catch((error: unknown) => {
   Logger.error(message, undefined, "Bootstrap");
   process.exit(1);
 });
+Promise.resolve();
