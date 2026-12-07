@@ -61,9 +61,14 @@ Inside the container `format:check` covers `src/` and `drizzle.config.ts`.
 To fix formatting, run `pnpm format` on the host. Inside the container the
 fixed files stay in the container and cannot be committed.
 
-The container gets your edits to `src/` and `drizzle/` at once. It does not get
-an edit to `drizzle.config.ts`: after changing that file, run
-`docker compose up -d --build` before these checks, or they use the old file.
+These commands check the copy of the code inside the `api` container. That
+copy follows your edits to `src/` and `drizzle/` only when the stack was started
+with `--watch` ([local-dev.md](local-dev.md)). An edit to `drizzle.config.ts` is
+never copied. To refresh the copy without running migrations:
+
+```bash
+docker compose up -d --build --no-deps api
+```
 
 If `pnpm db:generate --name=drift` writes a folder under `drizzle/`, that
 folder is the migration you forgot. Delete it and generate it again with a
@@ -73,13 +78,18 @@ To apply every migration to an empty database without touching your data, use
 a scratch database in the running `db` service, then drop it:
 
 ```bash
-docker compose exec db sh -c 'createdb -U "$POSTGRES_USER" ci_scratch'
-docker compose exec api sh -c \
-  'DATABASE_URL="${DATABASE_URL%/*}/ci_scratch" pnpm db:migrate'
-docker compose exec db sh -c 'dropdb -U "$POSTGRES_USER" ci_scratch'
+docker compose exec db sh -c 'createdb -U "$POSTGRES_USER" ci_scratch' && {
+  docker compose exec api sh -c \
+    'DATABASE_URL="${DATABASE_URL%/*}/ci_scratch" pnpm db:migrate'
+  docker compose exec db sh -c 'dropdb -U "$POSTGRES_USER" ci_scratch'
+}
 ```
 
-A migration with invalid SQL fails at the second command.
+If `createdb` says the database already exists, nothing else runs. An earlier
+run was interrupted: drop `ci_scratch` with the last command and start again.
+
+A migration with invalid SQL fails at `pnpm db:migrate`. Run this before any
+`docker compose up` that would apply the new migration to your own database.
 
 ## When a job fails
 
@@ -141,12 +151,10 @@ make GitHub match it.
 
 ## Roll back
 
-- **A broken job blocks every pull request:** an admin merges the fix with the
-  bypass, or sets the ruleset to disabled (`"enforcement": "disabled"`, then
-  the `PUT` command above) until the fix is merged. Do not commit the disabled
-  state. After the fix is merged, run the `PUT` command again with the
-  committed file (`"enforcement": "active"`) and check the result with
-  `gh api repos/getdubbio/dubbio-backend/rulesets/<id> --jq .enforcement`.
+- **A broken job blocks every pull request:** an admin merges the pull request
+  that fixes it, using the bypass. The ruleset stays active, so approvals and
+  the force-push and deletion rules keep working. Then check that `ok` passes
+  on `main`.
 - **Remove CI:** first remove the `required_status_checks` rule from the
   ruleset (edit the file, then the `PUT` command above), then delete
   `.github/workflows/ci.yml`. In the other order no pull request can merge.
