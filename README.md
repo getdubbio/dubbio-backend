@@ -1,5 +1,7 @@
 # Dubbio Backend
 
+[![CI](https://github.com/getdubbio/dubbio-backend/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/getdubbio/dubbio-backend/actions/workflows/ci.yml)
+
 Dubbio is the backend for an AI-assisted video dubbing studio. It manages
 studio access, a shared voice library, project ingestion, the dubbing pipeline,
 human review gates, and versioned exports.
@@ -254,6 +256,7 @@ or on the host with Node 26:
 | `pnpm typecheck`                 | Type-check the project               |
 | `pnpm lint`                      | Lint the source                      |
 | `pnpm format`                    | Format the source and Markdown files |
+| `pnpm format:check`              | Check formatting without writing     |
 | `pnpm db:generate --name=<name>` | Generate a migration (host only)     |
 | `pnpm db:migrate`                | Apply pending migrations             |
 | `pnpm db:check`                  | Check migration snapshots            |
@@ -382,6 +385,7 @@ orchestration is not defined yet.
 | Pipeline orchestration                          | Not implemented                                                           |
 | Real vendor adapters                            | Not implemented                                                           |
 | Automated tests                                 | None yet                                                                  |
+| CI on pull requests and `main`                  | Implemented (`docs/ops/ci.md`); the test job is empty until tests exist   |
 
 ## Documentation
 
@@ -395,6 +399,7 @@ orchestration is not defined yet.
 | [`docs/diagrams/`](docs/diagrams/)                                     | Diagrams (`.excalidraw.svg`, editable in VS Code) |
 | [`docs/adr/`](docs/adr/)                                               | Decisions; start from `0000-template.md`          |
 | [`docs/ops/local-dev.md`](docs/ops/local-dev.md)                       | Local stack: run, reset, troubleshoot             |
+| [`docs/ops/ci.md`](docs/ops/ci.md)                                     | CI jobs, running them locally, branch rules       |
 | [`docs/module-readme-template.md`](docs/module-readme-template.md)     | Template for `src/modules/<name>/README.md`       |
 | [`.github/pull_request_template.md`](.github/pull_request_template.md) | PR description sections                           |
 
@@ -417,7 +422,8 @@ orchestration is not defined yet.
   `msgpackr-extract` is denied because it is an optional native accelerator and
   `msgpackr` falls back to JavaScript. The Docker image copies
   `pnpm-workspace.yaml`, so the same decisions apply there.
-- Run `pnpm format`, `pnpm lint`, and `pnpm typecheck` before committing.
+- Run `pnpm format`, `pnpm lint`, and `pnpm typecheck` before committing. CI
+  runs the same checks on every pull request ([`docs/ops/ci.md`](docs/ops/ci.md)).
 - Treat migrations as append-only once applied.
 
 ## License
