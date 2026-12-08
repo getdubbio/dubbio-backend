@@ -1,0 +1,209 @@
+# What each job proves and how to run it locally: docs/ops/ci.md
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+# No job needs more than read access, and none uses a secret.
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its older run. Runs on main always finish.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NODE_VERSION: "26"
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Reads the pnpm version from "packageManager" in package.json.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm format:check
+
+  typecheck:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Does nothing until package.json has a "test" script, then runs it.
+      - run: pnpm run --if-present test
+
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Check both entry points were compiled
+        run: test -f dist/main.js && test -f dist/main.worker.js
+
+  migrations:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    services:
+      # Same image and credentials as the `db` service in docker-compose.yml,
+      # so DATABASE_URL from .env.example works unchanged.
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: dubbio
+          POSTGRES_PASSWORD: dubbio
+          POSTGRES_DB: dubbio
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dubbio -d dubbio"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # drizzle.config.ts imports the validated env, so every db:* script
+      # needs a complete .env. The example values are enough.
+      - run: cp .env.example .env
+      - name: Check migration snapshots are consistent
+        run: pnpm db:check
+      - name: Apply every migration to an empty database
+        run: pnpm db:migrate
+      - name: Check the schema has no change without a migration
+        run: |
+          pnpm db:generate --name=ci_drift
+          if [ -n "$(git status --porcelain -- drizzle)" ]; then
+            echo "::error::src/database/schema changed without a migration. Run: pnpm db:generate --name=<name>"
+            git status --porcelain -- drizzle
+            exit 1
+          fi
+
+  # Production image (Dockerfile target `runtime`). Built, never pushed.
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: runtime
+          tags: dubbio-api:ci
+          load: true
+          push: false
+          cache-from: type=gha,scope=runtime
+          cache-to: type=gha,mode=max,scope=runtime
+      - name: Check the image has both entry points and runs as `node`
+        run: |
+          docker run --rm dubbio-api:ci sh -c \
+            'test -f dist/main.js && test -f dist/main.worker.js && test "$(id -un)" = node'
+
+  # The local stack from docker-compose.yml, started the way a developer
+  # starts it: database, Redis, RustFS, bucket setup, migrations, api, worker.
+  # End-to-end tests will run here once they exist.
+  stack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # Same tag as `image:` in docker-compose.yml, so Compose reuses this
+      # build and the layers come from the cache.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: development
+          tags: dubbio-api:dev
+          load: true
+          push: false
+          cache-from: type=gha,scope=development
+          cache-to: type=gha,mode=max,scope=development
+      - run: cp .env.example .env
+      - name: Start the stack
+        run: docker compose up --detach --no-build --wait --wait-timeout 180
+      - name: Check the API answers
+        run: |
+          curl --fail --silent --show-error \
+            --retry 20 --retry-delay 3 --retry-all-errors \
+            http://localhost:3000/api/auth/ok
+      # `--wait` only proves the worker container is running, so wait up to
+      # 60 seconds for its startup log line.
+      - name: Check the worker started
+        run: |
+          for attempt in $(seq 1 30); do
+            if docker compose logs worker | grep "Worker started" > /dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          docker compose logs worker | grep "Worker started"
+          docker compose ps --status running --services | grep --line-regexp worker
+      - name: Show logs
+        if: failure()
+        run: |
+          docker compose ps --all
+          docker compose logs --no-color
+      - name: Stop the stack
+        if: always()
+        run: docker compose down --volumes
+
+  # The only check the `main` ruleset requires. A new job added to `needs`
+  # becomes required without a change to the ruleset.
+  ok:
+    if: always()
+    needs: [lint, typecheck, test, build, migrations, image, stack]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 1
+    steps:
+      - name: Fail unless every job succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Job results: $RESULTS"
+          for result in $RESULTS; do
+            test "$result" = success
+          done

@@ -13,6 +13,7 @@
   "scripts": {
     "build": "nest build",
     "format": "prettier --write \"src/**/*.ts\" \"drizzle.config.ts\" \"*.md\"",
+    "format:check": "prettier --check --no-error-on-unmatched-pattern \"src/**/*.ts\" \"drizzle.config.ts\" \"README.md\"",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "dev": "nest start --watch",
     "dev:debug": "nest start --debug --watch",
