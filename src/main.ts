@@ -3,10 +3,12 @@ import { Logger } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module.js";
 import { env } from "./config/env.js";
+import { setupOpenApi } from "./common/openapi/setup-openapi.js";
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
   app.enableShutdownHooks();
+  setupOpenApi(app);
 
   await app.listen(env.PORT);
 
