@@ -422,8 +422,12 @@ orchestration is not defined yet.
   `msgpackr-extract` is denied because it is an optional native accelerator and
   `msgpackr` falls back to JavaScript. The Docker image copies
   `pnpm-workspace.yaml`, so the same decisions apply there.
-- Run `pnpm format`, `pnpm lint`, and `pnpm typecheck` before committing. CI
-  runs the same checks on every pull request ([`docs/ops/ci.md`](docs/ops/ci.md)).
+- A Husky pre-commit hook runs oxlint (with `--fix`) and Prettier on staged
+  `.ts` and `.md` files, plus a full `pnpm typecheck` when any `.ts` file is
+  staged, via lint-staged ([`lint-staged.config.js`](lint-staged.config.js)).
+  It is installed by `pnpm install` (the `prepare` script). CI runs the full
+  lint, format, and type checks on every pull request
+  ([`docs/ops/ci.md`](docs/ops/ci.md)).
 - Treat migrations as append-only once applied.
 
 ## License
