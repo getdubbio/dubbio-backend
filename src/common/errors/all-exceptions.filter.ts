@@ -13,6 +13,7 @@ const CODE_BY_STATUS: Record<number, ErrorCode> = {
   401: "UNAUTHENTICATED",
   403: "FORBIDDEN",
   404: "NOT_FOUND",
+  413: "PAYLOAD_TOO_LARGE",
 };
 
 // Every error leaves the API as { error: { code, message, details? } }.
@@ -23,22 +24,21 @@ export class AllExceptionsFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
     const res = host.switchToHttp().getResponse<Response>();
 
-    if (exception instanceof AppError) {
-      res.status(exception.getStatus()).json(exception.getResponse());
-      return;
-    }
-
     if (exception instanceof HttpException) {
       const status = exception.getStatus();
       // A 5xx is a server bug (for example a route skipping validation).
       if (status >= 500)
         this.logger.error(exception.stack ?? exception.message);
-      res.status(status).json({
-        error: {
-          code: CODE_BY_STATUS[status] ?? "INTERNAL_ERROR",
-          message: exception.message,
-        },
-      });
+
+      const code: ErrorCode =
+        CODE_BY_STATUS[status] ??
+        (status >= 500 ? "INTERNAL_ERROR" : "VALIDATION_FAILED");
+
+      const body =
+        exception instanceof AppError
+          ? exception.getResponse()
+          : { error: { code, message: exception.message } };
+      res.status(status).json(body);
       return;
     }
 
