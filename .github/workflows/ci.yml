@@ -191,11 +191,47 @@ jobs:
         if: always()
         run: docker compose down --volumes
 
+  # Fails when a commit in this branch's history contains a secret.
+  # Rules: .betterleaks.toml. What to do with a finding: docs/ops/ci.md.
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      # Dependabot does not update these two. Take both from the release page:
+      # https://github.com/betterleaks/betterleaks/releases
+      BETTERLEAKS_VERSION: "1.10.1"
+      BETTERLEAKS_SHA256: c174b42d7aa60caf58c0c3e555c0e4bed01fe6b0d99a412bce777b5af4ce913e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Betterleaks reads commits, not files. The default checkout has
+          # only the last commit, which would hide a secret that an earlier
+          # commit added and a later one removed.
+          fetch-depth: 0
+      - name: Install Betterleaks
+        run: |
+          curl --fail --silent --show-error --location \
+            --output "$RUNNER_TEMP/betterleaks.tar.gz" \
+            "https://github.com/betterleaks/betterleaks/releases/download/v${BETTERLEAKS_VERSION}/betterleaks_${BETTERLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${BETTERLEAKS_SHA256}  ${RUNNER_TEMP}/betterleaks.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/betterleaks.tar.gz" -C "$RUNNER_TEMP" betterleaks
+      # HEAD limits the scan to the commits of this branch and of `main`.
+      # Without it every branch on GitHub is scanned, and a secret on someone
+      # else's branch would fail this pull request.
+      # --diff-merges makes git show what a merge commit changed. By default
+      # it shows nothing, which would hide a secret added while resolving a
+      # conflict.
+      - name: Scan the commit history
+        run: |
+          "$RUNNER_TEMP/betterleaks" git --config .betterleaks.toml \
+            --log-opts="HEAD --diff-merges=first-parent" \
+            --redact --verbose --no-banner .
+
   # The only check the `main` ruleset requires. A new job added to `needs`
   # becomes required without a change to the ruleset.
   ok:
     if: always()
-    needs: [lint, typecheck, test, build, migrations, image, stack]
+    needs: [lint, typecheck, test, build, migrations, image, stack, secrets]
     runs-on: ubuntu-24.04
     timeout-minutes: 1
     steps:
