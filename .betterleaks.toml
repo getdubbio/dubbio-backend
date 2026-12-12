@@ -1,0 +1,30 @@
+# Rules for Betterleaks, the secret scanner. Where it runs and what to do with
+# a finding: docs/ops/ci.md, "Secret scan".
+title = "Dubbio Betterleaks configuration"
+
+[extend]
+# Start from the rules built into the binary. Do not disable a generic rule:
+# those are the ones that catch keys from vendors with no rule of their own
+# (ElevenLabs, TwelveLabs).
+useDefault = true
+
+# Each entry below allows one public, dev-only value. Keep them this narrow: a
+# real secret in the same file is still reported.
+
+# The placeholder BETTER_AUTH_SECRET, only in .env.example.
+[[allowlists]]
+description = "Placeholder BETTER_AUTH_SECRET in .env.example"
+condition = "AND"
+paths = ['''^\.env\.example$''']
+regexes = ['''^cmVwbGFjZS1tZS13aXRoLW9wZW5zc2wtcmFuZC0zMmI=$''']
+
+# The local database user and password are both "dubbio". They appear in
+# .env.example, docker-compose.yml, ci.yml and the docs.
+[[allowlists]]
+description = "Local database password"
+regexes = ['''^dubbio$''']
+
+[[allowlists]]
+description = "Local database URL"
+regexTarget = "match"
+regexes = ['''postgresql://dubbio:dubbio@(localhost|db):''']

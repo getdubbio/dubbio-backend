@@ -1,1 +1,9 @@
+# Scan the staged changes for secrets. CI runs the same scanner on every pull
+# request, so a missing binary only warns here. docs/ops/ci.md, "Secret scan".
+if command -v betterleaks > /dev/null 2>&1; then
+  betterleaks git --config .betterleaks.toml --pre-commit --staged --redact --verbose --no-banner || exit 1
+else
+  echo "pre-commit: betterleaks is not installed, so the secret scan was skipped. CI still runs it." >&2
+fi
+
 pnpm exec lint-staged
