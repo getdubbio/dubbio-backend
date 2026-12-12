@@ -56,7 +56,7 @@ With the local stack running:
 |              | Apply to an empty database: see below                                                |
 | `image`      | `docker build --target runtime -t dubbio-api:ci .`                                   |
 | `stack`      | `docker compose up --build --wait`, then `curl -f http://localhost:3000/api/auth/ok` |
-| `secrets`    | `betterleaks git -c .betterleaks.toml --log-opts="HEAD" --redact -v` on the host     |
+| `secrets`    | See [Secret scan](#secret-scan)                                                      |
 
 Inside the container `format:check` covers `src/` and `drizzle.config.ts`.
 `README.md` is not in the image; CI checks it too.
@@ -163,6 +163,18 @@ The log shows the rule, file, line and commit, with the secret hidden.
 - A fake value that must stay: allow that exact value in `.betterleaks.toml`.
   Never allow a whole file or turn off a rule.
 
+A finding that is already on `main` cannot be removed from your branch, so the
+job keeps failing for everyone. Revoke the secret, then add the fingerprint
+printed with the finding to `.betterleaksignore` in a pull request that says
+which key it was. Use this only for a revoked secret.
+
+To run the same scan yourself:
+
+```bash
+betterleaks git --config .betterleaks.toml \
+  --log-opts="HEAD --diff-merges=first-parent" --redact --verbose
+```
+
 ### A real secret was pushed
 
 This repository is public, so the secret is public from the moment of the
@@ -172,7 +184,8 @@ push. Deleting the commit does not undo that.
    ([config.md](config.md#rotation)).
 2. Tell the team which key it was.
 3. Check the vendor's usage log for calls you did not make.
-4. Remove the commit from your branch so the job passes.
+4. Remove the commit from your branch so the job passes. If it is already on
+   `main`, add its fingerprint to `.betterleaksignore` (see above).
 
 If the hook caught it before the push, remove it and carry on.
 

@@ -218,10 +218,14 @@ jobs:
       # HEAD limits the scan to the commits of this branch and of `main`.
       # Without it every branch on GitHub is scanned, and a secret on someone
       # else's branch would fail this pull request.
+      # --diff-merges makes git show what a merge commit changed. By default
+      # it shows nothing, which would hide a secret added while resolving a
+      # conflict.
       - name: Scan the commit history
         run: |
           "$RUNNER_TEMP/betterleaks" git --config .betterleaks.toml \
-            --log-opts="HEAD" --redact --verbose --no-banner .
+            --log-opts="HEAD --diff-merges=first-parent" \
+            --redact --verbose --no-banner .
 
   # The only check the `main` ruleset requires. A new job added to `needs`
   # becomes required without a change to the ruleset.

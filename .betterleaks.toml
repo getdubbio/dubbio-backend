@@ -18,13 +18,10 @@ condition = "AND"
 paths = ['''^\.env\.example$''']
 regexes = ['''^cmVwbGFjZS1tZS13aXRoLW9wZW5zc2wtcmFuZC0zMmI=$''']
 
-# The local database user and password are both "dubbio". They appear in
-# .env.example, docker-compose.yml, ci.yml and the docs.
+# The local database password is "dubbio". It appears alone and inside the
+# local database URL, in .env.example, docker-compose.yml, ci.yml and the docs.
+# This matches the password itself, so a URL with any other password is still
+# reported, whatever else the URL contains.
 [[allowlists]]
 description = "Local database password"
 regexes = ['''^dubbio$''']
-
-[[allowlists]]
-description = "Local database URL"
-regexTarget = "match"
-regexes = ['''postgresql://dubbio:dubbio@(localhost|db):''']

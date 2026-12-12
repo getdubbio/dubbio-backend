@@ -29,6 +29,9 @@ updates:
       # Pinned to a pre-release on purpose. Update both by hand, together.
       - dependency-name: "drizzle-orm"
       - dependency-name: "drizzle-kit"
+      # Follows the Node major, which is changed by hand (see "docker" below).
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     # Minor and patch updates arrive in one pull request. Each major update
     # gets its own, because it can break the build.
     groups:
