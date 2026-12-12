@@ -357,7 +357,8 @@ Production deployment must pass `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`,
 `GOOGLE_CLIENT_ID`, and `GOOGLE_CLIENT_SECRET` at runtime (`.env` is excluded
 from the image by `.dockerignore`), and the Google OAuth client must use
 `${BETTER_AUTH_URL}/api/auth/callback/google` as its redirect URI. Production
-orchestration is not defined yet.
+orchestration is not defined yet. Every variable and where each environment
+gets its value: [`docs/ops/config.md`](docs/ops/config.md).
 
 ## Current status
 
@@ -400,6 +401,7 @@ orchestration is not defined yet.
 | [`docs/adr/`](docs/adr/)                                               | Decisions; start from `0000-template.md`          |
 | [`docs/ops/local-dev.md`](docs/ops/local-dev.md)                       | Local stack: run, reset, troubleshoot             |
 | [`docs/ops/ci.md`](docs/ops/ci.md)                                     | CI jobs, running them locally, branch rules       |
+| [`docs/ops/config.md`](docs/ops/config.md)                             | Every variable, which are secret, rotation        |
 | [`docs/module-readme-template.md`](docs/module-readme-template.md)     | Template for `src/modules/<name>/README.md`       |
 | [`.github/pull_request_template.md`](.github/pull_request_template.md) | PR description sections                           |
 
@@ -428,6 +430,9 @@ orchestration is not defined yet.
   It is installed by `pnpm install` (the `prepare` script). CI runs the full
   lint, format, and type checks on every pull request
   ([`docs/ops/ci.md`](docs/ops/ci.md)).
+- The same hook scans staged changes for secrets when `betterleaks` is installed
+  on your machine, and CI scans every pull request. Which values are secret and
+  where they live: [`docs/ops/config.md`](docs/ops/config.md).
 - Treat migrations as append-only once applied.
 
 ## License

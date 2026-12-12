@@ -1,0 +1,6 @@
+# Findings Betterleaks must ignore, one fingerprint per line. A fingerprint is
+# printed with each finding and looks like:
+#   <commit sha>:<file>:<rule id>:<line>
+# File paths do not work here. Add a fingerprint only for a secret that has
+# already been revoked, and say why in the pull request.
+# docs/ops/ci.md, "Secret scan".

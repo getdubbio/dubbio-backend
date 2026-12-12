@@ -1,0 +1,55 @@
+# Dependabot opens pull requests that update dependencies. How to review them:
+# docs/ops/ci.md, "Dependency updates".
+version: 2
+updates:
+  # The actions pinned by commit in .github/workflows/. Dependabot replaces the
+  # commit and the version comment after it.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    # One pull request a week for all actions, not one per action.
+    groups:
+      actions:
+        patterns:
+          - "*"
+
+  # package.json and pnpm-lock.yaml. pnpm projects use the "npm" ecosystem.
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    ignore:
+      # Pinned to a pre-release on purpose. Update both by hand, together.
+      - dependency-name: "drizzle-orm"
+      - dependency-name: "drizzle-kit"
+      # Follows the Node major, which is changed by hand (see "docker" below).
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+    # Minor and patch updates arrive in one pull request. Each major update
+    # gets its own, because it can break the build.
+    groups:
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+
+  # The base image in the Dockerfile.
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    ignore:
+      # A new Node major is a manual change: NODE_VERSION in ci.yml, "engines"
+      # in package.json and @types/node must move with it.
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
